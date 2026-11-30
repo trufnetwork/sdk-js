@@ -241,8 +241,8 @@ issue rather than a match for U+FFFD.
 A payload check alone proves what the envelope's `body` holds, not what the
 signature authorizes, because `sign` signs `signature_message` as returned. So
 verification also rebuilds the message from `body` and compares it with
-`signature_message`. The message is kwil's `concat` serialization
-(`txMsgToSignTmplV0`):
+`signature_message`, using the template that `transaction.serialization` names.
+For kwil's `concat` serialization (`txMsgToSignTmplV0`) the message is:
 
 ```
 <desc>
@@ -255,16 +255,31 @@ Nonce: <nonce>
 Kwil Chain ID: <chain_id>
 ```
 
-The trailing newline is part of the message. Rebuilding it costs a SHA-256 over
-the payload (tens of bytes) and keeps verification synchronous; it is computed
-in TypeScript rather than with `crypto.subtle`, which would force an async API
-and is unavailable in non-secure browser contexts.
+The trailing newline is part of the message. For `concat_line` the same fields
+sit on one line, with no newline. The template adds no leading or trailing
+whitespace; the message starts with whatever `desc` holds, so an empty `desc`
+gives a leading space:
+
+```
+<desc> | PayloadType: <type> | PayloadDigest: <hex> | Fee: <fee> | Nonce: <nonce> | Kwil Chain ID: <chain_id>
+```
+
+A `concat_line` message may only hold printable ASCII (0x20 to 0x7E). A body
+whose message would hold any other character, such as a newline in `desc`, is
+reported as a `signature_message` issue, as the node refuses to render it.
+
+Rebuilding the message costs a SHA-256 over the payload (tens of bytes) and
+keeps verification synchronous; it is computed in TypeScript rather than with
+`crypto.subtle`, which would force an async API and is unavailable in non-secure
+browser contexts.
 
 This check runs in **both** modes. The digest line is what commits the payload,
 so it belongs to payload verification, not to the envelope echo that `full` mode
-adds. It requires `transaction.serialization` to be `"concat"`; `direct` signs a
-raw hash, which cannot be compared with a text message, and is reported as a
-`serialization` issue instead of being silently skipped.
+adds. It requires `transaction.serialization` to be `"concat"` or
+`"concat_line"`; `direct` signs a raw hash, which cannot be compared with a text
+message, and it and any other value are reported as a `serialization` issue
+instead of being silently skipped. That issue's `expected` is the array of
+accepted values, `["concat", "concat_line"]`.
 
 The reported `VerificationIssue.code` values are `payload_decode`,
 `payload_type`, `namespace`, `action`, `call_count`, `argument_count`,

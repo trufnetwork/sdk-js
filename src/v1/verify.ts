@@ -30,7 +30,8 @@
 
 import { decodeActionExecution, type DecodedAction } from "./decode";
 import {
-  SIGNED_MESSAGE_SERIALIZATION,
+  isSignedMessageSerialization,
+  SIGNED_MESSAGE_SERIALIZATIONS,
   signatureMessageFromBody,
 } from "./signature";
 import type { TxIntent, TxPreparedData } from "./types";
@@ -669,21 +670,46 @@ export function verifyPrepared(
 
   // The signed message must be the one this body produces. Without this the
   // payload check proves what the body holds, not what the signature will
-  // authorize: `sign` signs `signature_message` verbatim.
-  if (prepared.transaction.serialization !== SIGNED_MESSAGE_SERIALIZATION) {
+  // authorize: `sign` signs `signature_message` verbatim. The message is rebuilt
+  // with the template the envelope's serialization names.
+  const serialization = prepared.transaction.serialization;
+  if (!isSignedMessageSerialization(serialization)) {
     out.push({
       code: "serialization",
       path: "transaction.serialization",
-      expected: SIGNED_MESSAGE_SERIALIZATION,
-      actual: prepared.transaction.serialization,
+      expected: [...SIGNED_MESSAGE_SERIALIZATIONS],
+      actual: serialization,
       message:
-        `envelope serialization is ${String(prepared.transaction.serialization)}, ` +
-        `expected ${JSON.stringify(SIGNED_MESSAGE_SERIALIZATION)}: the signed message ` +
-        `can only be checked for the human-readable serialization`,
+        `envelope serialization is ${String(serialization)}, expected ` +
+        SIGNED_MESSAGE_SERIALIZATIONS.map((s) => JSON.stringify(s)).join(
+          " or ",
+        ) +
+        `: the signed message can only be checked for the human-readable ` +
+        `serializations`,
     });
   } else {
-    const expectedMessage = signatureMessageFromBody(prepared.transaction.body);
-    if (prepared.signature_message !== expectedMessage) {
+    let expectedMessage: string | null = null;
+    try {
+      expectedMessage = signatureMessageFromBody(
+        prepared.transaction.body,
+        serialization,
+      );
+    } catch (error) {
+      // A `concat_line` body whose message would hold a byte outside printable
+      // ASCII has no valid message; the node refuses to render one too.
+      const detail = error instanceof Error ? error.message : String(error);
+      out.push({
+        code: "signature_message",
+        path: "signature_message",
+        expected: `a ${serialization} message built from the body`,
+        actual: prepared.signature_message,
+        message: `the signature message cannot be rebuilt from the body: ${detail}`,
+      });
+    }
+    if (
+      expectedMessage !== null &&
+      prepared.signature_message !== expectedMessage
+    ) {
       out.push({
         code: "signature_message",
         path: "signature_message",

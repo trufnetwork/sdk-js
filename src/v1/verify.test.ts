@@ -197,6 +197,23 @@ function signedMessage(body: TxBody): string {
   );
 }
 
+/** The `concat_line` message for `body`, spelled out for the same reason. */
+function signedLineMessage(body: TxBody): string {
+  return (
+    `${body.desc ?? ""} | PayloadType: ${body.type} | ` +
+    `PayloadDigest: ${payloadDigest(base64ToBytes(body.payload))} | ` +
+    `Fee: ${String(body.fee)} | Nonce: ${String(body.nonce)} | ` +
+    `Kwil Chain ID: ${body.chain_id}`
+  );
+}
+
+/** Re-serialize an envelope as `concat_line`, with the message it produces. */
+function asConcatLine(prepared: TxPreparedData): TxPreparedData {
+  prepared.transaction.serialization = "concat_line";
+  prepared.signature_message = signedLineMessage(prepared.transaction.body);
+  return prepared;
+}
+
 function makePrepared(
   calls: WireArg[][],
   intent: TxIntent,
@@ -755,7 +772,7 @@ describe("signed message binding", () => {
 
     expect(result.ok).toBe(false);
     expect(result.issues.map((issue) => issue.code)).toEqual(["serialization"]);
-    expect(result.issues[0]?.expected).toBe("concat");
+    expect(result.issues[0]?.expected).toEqual(["concat", "concat_line"]);
   });
 
   it("accepts the message the body produces", () => {
@@ -764,6 +781,114 @@ describe("signed message binding", () => {
 
     expect(prepared.transaction.serialization).toBe("concat");
     expect(verifyPrepared(prepared, intent).ok).toBe(true);
+  });
+});
+
+describe("signed message binding with concat_line", () => {
+  it("accepts a one-line message the body produces", () => {
+    const intent = intentWith([{ type: "text", value: "hello" }]);
+    const prepared = asConcatLine(
+      makePrepared([[text("hello")]], intent, {
+        body: { desc: "TN SDK - Executing method on stream: main" },
+      }),
+    );
+
+    expect(prepared.signature_message).not.toContain("\n");
+    const result = verifyPrepared(prepared, intent);
+    expect(result.issues).toEqual([]);
+    expect(result.ok).toBe(true);
+  });
+
+  it("accepts it in payload mode too", () => {
+    const intent = intentWith([{ type: "text", value: "hello" }]);
+    const prepared = asConcatLine(makePrepared([[text("hello")]], intent));
+
+    expect(verifyPrepared(prepared, intent, { mode: "payload" }).ok).toBe(true);
+  });
+
+  it("rejects an honest body paired with a one-line message for another payload", () => {
+    const intent = intentWith([{ type: "text", value: "hello" }]);
+    const prepared = asConcatLine(makePrepared([[text("hello")]], intent));
+    prepared.signature_message = asConcatLine(
+      makePrepared([[text("goodbye")]], intent),
+    ).signature_message;
+
+    const result = verifyPrepared(prepared, intent);
+
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toEqual([
+      "signature_message",
+    ]);
+  });
+
+  it("binds every field of the one-line message", () => {
+    const intent = intentWith([{ type: "text", value: "hello" }]);
+    const prepared = asConcatLine(makePrepared([[text("hello")]], intent));
+    const body = prepared.transaction.body;
+    const messages = [
+      signedLineMessage({ ...body, desc: "other" }),
+      signedLineMessage({ ...body, fee: "9999" }),
+      signedLineMessage({ ...body, nonce: 2 }),
+      signedLineMessage({ ...body, chain_id: "other-chain" }),
+      signedLineMessage({ ...body, type: "transfer" }),
+    ];
+
+    for (const message of messages) {
+      prepared.signature_message = message;
+      expect(
+        verifyPrepared(prepared, intent).issues.map((issue) => issue.code),
+      ).toEqual(["signature_message"]);
+    }
+  });
+
+  it("rejects a message rendered with the other template", () => {
+    const intent = intentWith([{ type: "text", value: "hello" }]);
+
+    // concat_line envelope carrying the multi-line message.
+    const line = asConcatLine(makePrepared([[text("hello")]], intent));
+    line.signature_message = signedMessage(line.transaction.body);
+    expect(
+      verifyPrepared(line, intent).issues.map((issue) => issue.code),
+    ).toEqual(["signature_message"]);
+
+    // concat envelope carrying the one-line message.
+    const multi = makePrepared([[text("hello")]], intent);
+    multi.signature_message = signedLineMessage(multi.transaction.body);
+    expect(
+      verifyPrepared(multi, intent).issues.map((issue) => issue.code),
+    ).toEqual(["signature_message"]);
+  });
+
+  it("reports a body whose one-line message would leave printable ASCII", () => {
+    const intent = intentWith([{ type: "text", value: "hello" }]);
+    const prepared = asConcatLine(
+      makePrepared([[text("hello")]], intent, {
+        body: { desc: "first line\nsecond line" },
+      }),
+    );
+
+    const result = verifyPrepared(prepared, intent);
+
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toEqual([
+      "signature_message",
+    ]);
+    expect(result.issues[0]?.message).toMatch(/printable ASCII/);
+  });
+
+  it("still rejects every other serialization", () => {
+    const intent = intentWith([{ type: "text", value: "hello" }]);
+    for (const serialization of ["direct", "concat_lines", "CONCAT_LINE", ""]) {
+      const prepared = asConcatLine(makePrepared([[text("hello")]], intent));
+      prepared.transaction.serialization = serialization;
+
+      const result = verifyPrepared(prepared, intent);
+
+      expect(result.ok).toBe(false);
+      expect(result.issues.map((issue) => issue.code)).toEqual([
+        "serialization",
+      ]);
+    }
   });
 });
 
