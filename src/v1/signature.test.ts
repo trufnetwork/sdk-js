@@ -6,8 +6,9 @@
  * rebuild that message from the body it actually verified. The format is pinned
  * three ways here:
  *
- *  1. A hand-assembled golden string taken from kwil's `txMsgToSignTmplV0`
- *     (`kwil-db/core/types/transaction.go`), whitespace included.
+ *  1. Hand-assembled golden strings for kwil's `concat` (`txMsgToSignTmplV0`)
+ *     and `concat_line` templates (`kwil-db/core/types/transaction.go`),
+ *     whitespace included.
  *  2. SHA-256 checked against the FIPS 180-4 vectors.
  *  3. SHA-256 checked against precomputed `node:crypto` digests across the
  *     padding and block boundaries, so the local implementation cannot drift
@@ -20,11 +21,15 @@
 
 import { describe, expect, it } from "vitest";
 
+import { base64ToBytes } from "./decode";
 import {
+  isSignedMessageSerialization,
   payloadDigest,
   sha256,
   signatureMessageFromBody,
   SIGNED_MESSAGE_SERIALIZATION,
+  SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE,
+  type SignedMessageSerialization,
 } from "./signature";
 import type { TxBody } from "./types";
 
@@ -150,5 +155,156 @@ describe("signatureMessageFromBody", () => {
 describe("SIGNED_MESSAGE_SERIALIZATION", () => {
   it("is the concat serialization the node assigns to a created transaction", () => {
     expect(SIGNED_MESSAGE_SERIALIZATION).toBe("concat");
+  });
+});
+
+describe("signatureMessageFromBody with concat_line", () => {
+  // The cross-repo golden vector: kwil-db, kwil-js and this SDK pin the same
+  // inputs and the same message. The payload is the 17 ASCII bytes
+  // "tn-golden-payload"; the first 20 bytes of their sha256, in lowercase hex,
+  // are 9edeb643bf00126a3774bb03e45fcbfdfd1955f4.
+  const GOLDEN: TxBody = {
+    desc: "TN SDK - Executing method on stream: eth_usdc_bridge_tokens",
+    payload: "dG4tZ29sZGVuLXBheWxvYWQ=",
+    type: "execute",
+    fee: "0",
+    nonce: 12,
+    chain_id: "tn-v2.1",
+  };
+  const GOLDEN_MESSAGE =
+    "TN SDK - Executing method on stream: eth_usdc_bridge_tokens | PayloadType: execute | PayloadDigest: 9edeb643bf00126a3774bb03e45fcbfdfd1955f4 | Fee: 0 | Nonce: 12 | Kwil Chain ID: tn-v2.1";
+
+  it("decodes the golden payload to the 17 bytes it names", () => {
+    const bytes = new TextEncoder().encode("tn-golden-payload");
+    expect(bytes.length).toBe(17);
+    expect(base64ToBytes(GOLDEN.payload)).toEqual(bytes);
+    expect(payloadDigest(bytes)).toBe(
+      "9edeb643bf00126a3774bb03e45fcbfdfd1955f4",
+    );
+  });
+
+  it("renders the golden vector byte for byte", () => {
+    expect(
+      signatureMessageFromBody(
+        GOLDEN,
+        SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE,
+      ),
+    ).toBe(GOLDEN_MESSAGE);
+  });
+
+  it("is one line of printable ASCII with no surrounding whitespace", () => {
+    const message = signatureMessageFromBody(
+      GOLDEN,
+      SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE,
+    );
+    expect(/^[\x20-\x7e]+$/.test(message)).toBe(true);
+    expect(message).toBe(message.trim());
+  });
+
+  it("leaves the concat message unchanged for the same body", () => {
+    expect(signatureMessageFromBody(GOLDEN, SIGNED_MESSAGE_SERIALIZATION)).toBe(
+      "TN SDK - Executing method on stream: eth_usdc_bridge_tokens\n" +
+        "\n" +
+        "PayloadType: execute\n" +
+        "PayloadDigest: 9edeb643bf00126a3774bb03e45fcbfdfd1955f4\n" +
+        "Fee: 0\n" +
+        "Nonce: 12\n" +
+        "\n" +
+        "Kwil Chain ID: tn-v2.1\n",
+    );
+    expect(signatureMessageFromBody(GOLDEN)).toBe(
+      signatureMessageFromBody(GOLDEN, SIGNED_MESSAGE_SERIALIZATION),
+    );
+  });
+
+  it("treats a missing description as the empty string", () => {
+    expect(
+      signatureMessageFromBody(
+        { ...GOLDEN, desc: undefined },
+        SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE,
+      ),
+    ).toBe(GOLDEN_MESSAGE.slice(GOLDEN.desc!.length));
+  });
+
+  it("binds the description, payload, type, fee, nonce and chain id", () => {
+    const line = (body: TxBody): string =>
+      signatureMessageFromBody(body, SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE);
+    for (const mutated of [
+      { ...GOLDEN, desc: "other" },
+      { ...GOLDEN, payload: "AAECAwQ=" },
+      { ...GOLDEN, type: "transfer" },
+      { ...GOLDEN, fee: "1" },
+      { ...GOLDEN, nonce: 13 },
+      { ...GOLDEN, chain_id: "tn-other" },
+    ]) {
+      expect(line(mutated)).not.toBe(GOLDEN_MESSAGE);
+    }
+  });
+
+  it("accepts every printable ASCII character, 0x20 to 0x7E", () => {
+    let desc = "";
+    for (let code = 0x20; code <= 0x7e; code += 1) {
+      desc += String.fromCharCode(code);
+    }
+    expect(desc.length).toBe(95);
+    expect(desc.endsWith("}~")).toBe(true);
+    expect(
+      signatureMessageFromBody(
+        { ...GOLDEN, desc },
+        SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE,
+      ),
+    ).toBe(desc + GOLDEN_MESSAGE.slice(GOLDEN.desc!.length));
+  });
+
+  it("refuses a message with a byte outside printable ASCII", () => {
+    for (const desc of [
+      "line one\nline two",
+      "carriage\rreturn",
+      "tab\there",
+      "nul\u0000byte",
+      "delete\u007f",
+      "caf\u00e9",
+      "emoji \u{1F600}",
+    ]) {
+      expect(() =>
+        signatureMessageFromBody(
+          { ...GOLDEN, desc },
+          SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE,
+        ),
+      ).toThrow(/printable ASCII/);
+    }
+    expect(() =>
+      signatureMessageFromBody(
+        { ...GOLDEN, chain_id: "tn\u00a0v2" },
+        SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE,
+      ),
+    ).toThrow(/printable ASCII/);
+  });
+
+  it("refuses a serialization it cannot render", () => {
+    expect(() =>
+      signatureMessageFromBody(
+        GOLDEN,
+        "direct" as unknown as SignedMessageSerialization,
+      ),
+    ).toThrow(/direct/);
+  });
+});
+
+describe("isSignedMessageSerialization", () => {
+  it("accepts concat and concat_line only", () => {
+    expect(SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE).toBe("concat_line");
+    expect(isSignedMessageSerialization("concat")).toBe(true);
+    expect(isSignedMessageSerialization("concat_line")).toBe(true);
+    for (const value of [
+      "direct",
+      "CONCAT",
+      "concat_line ",
+      "",
+      undefined,
+      null,
+    ]) {
+      expect(isSignedMessageSerialization(value)).toBe(false);
+    }
   });
 });

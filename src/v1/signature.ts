@@ -10,9 +10,12 @@
  * and comparing it with the server's copy closes that gap — the signed bytes
  * then provably commit to the body that was verified.
  *
- * The format is kwil's `txMsgToSignTmplV0` (`kwil-db/core/types/transaction.go`),
- * which `SerializeMsg` renders for the `concat` serialization the node assigns
- * to every created transaction (`DefaultSignedMsgSerType`):
+ * The envelope's `serialization` names the template. Two are text the client
+ * can rebuild, and both are rendered by kwil's `SerializeMsg`
+ * (`kwil-db/core/types/transaction.go`):
+ *
+ * `concat` is `txMsgToSignTmplV0`, the serialization the node assigns to every
+ * created transaction (`DefaultSignedMsgSerType`):
  *
  * ```
  * <description>
@@ -28,6 +31,22 @@
  * The trailing newline is part of the message, and every byte of it is signed.
  * This is the same template kwil-js builds in `PayloadTx.signTx`.
  *
+ * `concat_line` carries the same fields on one line, with no newline anywhere.
+ * The template adds no leading or trailing whitespace; the message starts with
+ * whatever the description holds, so an empty description gives a leading
+ * space:
+ *
+ * ```
+ * <description> | PayloadType: <type> | PayloadDigest: <hex> | Fee: <fee> | Nonce: <nonce> | Kwil Chain ID: <chain_id>
+ * ```
+ *
+ * A `concat_line` message may only hold printable ASCII (0x20 to 0x7E); the
+ * node refuses to render one that holds any other byte, and so does
+ * {@link signatureMessageFromBody}. Some wallets warn on a message that holds
+ * line breaks, other control characters, or non-ASCII text.
+ *
+ * `direct` signs a raw hash rather than text, so it cannot be rebuilt here.
+ *
  * `sha256` is implemented here rather than taken from WebCrypto or a package:
  * WebCrypto would force {@link verifyPrepared} to become async and is absent in
  * non-secure browser contexts, and a package would put a third-party module in
@@ -39,10 +58,33 @@ import { base64ToBytes } from "./decode";
 import type { TxBody } from "./types";
 
 /**
- * The only serialization whose message is a UTF-8 string the client can check.
+ * The multi-line text serialization the node assigns to a created transaction.
  * `direct` is a raw hash, so it cannot be compared against a text message.
  */
 export const SIGNED_MESSAGE_SERIALIZATION = "concat";
+
+/** The one-line text serialization: the `concat` fields joined by ` | `. */
+export const SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE = "concat_line";
+
+/** Every serialization whose message is text the client can rebuild and check. */
+export const SIGNED_MESSAGE_SERIALIZATIONS = [
+  SIGNED_MESSAGE_SERIALIZATION,
+  SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE,
+] as const;
+
+/** A serialization {@link signatureMessageFromBody} can render. */
+export type SignedMessageSerialization =
+  (typeof SIGNED_MESSAGE_SERIALIZATIONS)[number];
+
+/** Whether `value` is one of {@link SIGNED_MESSAGE_SERIALIZATIONS}. */
+export function isSignedMessageSerialization(
+  value: unknown,
+): value is SignedMessageSerialization {
+  return (
+    value === SIGNED_MESSAGE_SERIALIZATION ||
+    value === SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE
+  );
+}
 
 /** The 20-byte `PayloadDigest` line: `sha256(payload)`, truncated, lowercase hex. */
 export function payloadDigest(payload: Uint8Array): string {
@@ -51,25 +93,71 @@ export function payloadDigest(payload: Uint8Array): string {
 
 /**
  * Rebuild the exact UTF-8 message the node will verify the signature against,
- * from the fields the node will sign over.
+ * from the fields the node will sign over, for the given serialization
+ * (`concat` when omitted).
  *
  * The body comes from the API, so this is not a trusted input: it is the thing
  * being checked. Callers compare the result with `prepared.signature_message`.
+ *
+ * Throws for a serialization it cannot render, and for a `concat_line` message
+ * that holds a byte outside printable ASCII, as the node does.
  */
-export function signatureMessageFromBody(body: TxBody): string {
+export function signatureMessageFromBody(
+  body: TxBody,
+  serialization: SignedMessageSerialization = SIGNED_MESSAGE_SERIALIZATION,
+): string {
   const digest = payloadDigest(base64ToBytes(body.payload));
-  // `\n\n` before `PayloadType` and before `Kwil Chain ID`, and a trailing `\n`
-  // after the chain id, are all part of the template.
-  return (
-    `${body.desc ?? ""}\n` +
-    `\n` +
-    `PayloadType: ${body.type}\n` +
-    `PayloadDigest: ${digest}\n` +
-    `Fee: ${String(body.fee)}\n` +
-    `Nonce: ${String(body.nonce)}\n` +
-    `\n` +
-    `Kwil Chain ID: ${body.chain_id}\n`
+
+  if (serialization === SIGNED_MESSAGE_SERIALIZATION) {
+    // `\n\n` before `PayloadType` and before `Kwil Chain ID`, and a trailing `\n`
+    // after the chain id, are all part of the template.
+    return (
+      `${body.desc ?? ""}\n` +
+      `\n` +
+      `PayloadType: ${body.type}\n` +
+      `PayloadDigest: ${digest}\n` +
+      `Fee: ${String(body.fee)}\n` +
+      `Nonce: ${String(body.nonce)}\n` +
+      `\n` +
+      `Kwil Chain ID: ${body.chain_id}\n`
+    );
+  }
+
+  if (serialization === SIGNED_MESSAGE_SERIALIZATION_CONCAT_LINE) {
+    const message =
+      `${body.desc ?? ""}` +
+      ` | PayloadType: ${body.type}` +
+      ` | PayloadDigest: ${digest}` +
+      ` | Fee: ${String(body.fee)}` +
+      ` | Nonce: ${String(body.nonce)}` +
+      ` | Kwil Chain ID: ${body.chain_id}`;
+    const offset = firstNonPrintableAscii(message);
+    if (offset !== -1) {
+      throw new Error(
+        `concat_line message holds a character outside printable ASCII ` +
+          `(code ${message.charCodeAt(offset)} at offset ${offset})`,
+      );
+    }
+    return message;
+  }
+
+  throw new Error(
+    `cannot rebuild a signature message for serialization ${JSON.stringify(serialization)}`,
   );
+}
+
+/**
+ * Index of the first character outside 0x20 to 0x7E, or -1. Below 0x80 a UTF-16
+ * code unit equals its UTF-8 byte, and from 0x80 up every UTF-8 byte of the
+ * character is 0x80 or more, so checking code units is the same as checking the
+ * UTF-8 bytes.
+ */
+function firstNonPrintableAscii(message: string): number {
+  for (let i = 0; i < message.length; i += 1) {
+    const code = message.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) return i;
+  }
+  return -1;
 }
 
 /** Lowercase hex, matching Go's `%x` on a byte slice. */
