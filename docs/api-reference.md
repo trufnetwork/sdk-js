@@ -42,6 +42,19 @@ const client = new NodeTNClient({
 });
 ```
 
+### Signed message format
+
+The `serialization` option sets the text a wallet signs for each transaction. `'concat'`, the default, puts the transaction fields on several lines. `'concat_line'` puts the same fields on one line of printable ASCII, which Brave Wallet shows without its "Unexpected characters detected" warning. With `'concat_line'`, a description that has a line break or a non-ASCII character is refused before signing.
+
+Nodes accept `'concat_line'` only from the TN release that includes trufnetwork/kwil-db#1794, so set it only for nodes that run that release.
+
+```typescript
+const client = new BrowserTNClient({
+  // …other options…
+  serialization: 'concat_line',
+});
+```
+
 ### Session tokens
 
 A gateway that can carry its session in a header returns a session token when a signer signs in, and the client sends it with that signer's reads as `Authorization: Bearer <token>`. This keeps the session where the gateway's cookie is dropped, as in a wallet's in-app browser.
