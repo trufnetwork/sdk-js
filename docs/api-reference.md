@@ -50,7 +50,7 @@ The `serialization` option sets the text a wallet signs for each transaction. `'
 <description> | PayloadType: execute | PayloadDigest: <first 20 bytes of the payload's sha256, hex> | Fee: 0 | Nonce: 12 | Kwil Chain ID: <chain id>
 ```
 
-With `'concat_line'`, a description or chain ID that has a line break or a character outside printable ASCII is refused before the wallet is asked to sign, and nothing is broadcast. The SDK builds its descriptions from fixed ASCII text, action names, stream IDs and wallet addresses, so this stops only a transaction whose action name or stream ID has a character outside printable ASCII. A stream ID that `StreamId.generate` hashes from a name is always printable ASCII. To send a transaction this refuses, set `serialization: 'concat'`.
+With `'concat_line'`, a description or chain ID that has a line break or a character outside printable ASCII is refused before the wallet is asked to sign, and nothing is broadcast. The SDK builds its descriptions from fixed ASCII text, action names, stream IDs and wallet addresses, so a description is refused only when its action name or stream ID has a character outside printable ASCII. A stream ID that `StreamId.generate` hashes from a name is always printable ASCII. To send a transaction this refuses, set `serialization: 'concat'`.
 
 Nodes older than TN v2.6.9, the release that includes trufnetwork/kwil-db#1794, refuse transactions signed with `'concat_line'`. To send to such a node, set `serialization: 'concat'`, which signs the same fields over several lines, as earlier releases of this SDK did:
 
