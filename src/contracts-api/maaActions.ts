@@ -12,6 +12,7 @@ import { KwilSigner, NodeKwil, Types, Utils, WebKwil } from "@trufnetwork/kwil-j
 import { getBytes, hexlify } from "ethers";
 import { Action } from "./action";
 import { MAAAddress, MAABytesLike } from "../util/MAAAddress";
+import { withSignedInt8Args } from "../util/signedInt8";
 import {
   MAAAllowedAction,
   MAACreateRuleInput,
@@ -187,6 +188,9 @@ export class MAAAction extends Action {
    *
    * The network must have activated maa_exec; before activation the node rejects the payload with an
    * "unknown payload type" error, surfaced verbatim.
+   *
+   * A negative whole number for an INT8 argument, such as a buy order's price for cancel_order, is
+   * sent as a signed int8 (see withSignedInt8Args).
    */
   async executeAgentAction(input: MAAExecuteInput): Promise<string> {
     const maaAddress = toBytes(input.maaAddress);
@@ -196,14 +200,15 @@ export class MAAAction extends Action {
     if (!input.action) {
       throw new Error("action must not be empty");
     }
+    const { args, types } = withSignedInt8Args(input.args ?? [], input.types);
 
     const result = await this.kwilClient.maaExec(
       {
         maaAddress,
         namespace: input.namespace ?? "main",
         action: input.action,
-        inputs: input.args ?? [],
-        types: input.types,
+        inputs: args,
+        types,
       },
       this.kwilSigner,
     );

@@ -71,7 +71,11 @@ export interface MAAExecuteInput {
   maaAddress: MAABytesLike;
   /** Inner action name to run as the wallet (must be allow-listed for the wallet's rule). */
   action: string;
-  /** Positional arguments for the inner action (a single call). Omit for a no-arg action. */
+  /**
+   * Positional arguments for the inner action (a single call). Omit for a no-arg action. A negative
+   * whole number for an INT8 parameter (a buy order's price for cancel_order, e.g. -40 for a 40 cent
+   * bid) can be passed as a plain number; it is sent as a signed int8.
+   */
   args?: Types.ValueType[];
   /** Inner action namespace; defaults to "main". */
   namespace?: string;
