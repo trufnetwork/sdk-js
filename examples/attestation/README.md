@@ -77,7 +77,7 @@ Wallet address: 0x...
 ===== Requesting Attestation =====
 Data Provider: 0x4710a8d8f0d845da110086812a32de6d90d7ff5c
 Stream ID: stai0000000000000000000000000000
-Time Range: ...
+Last record before: ...
 
 ===== Listing Recent Attestations =====
 
@@ -141,7 +141,7 @@ Full payload (hex): ...
 - **Request TX ID**: The transaction hash for your attestation request
 - **Data Provider**: The address of the entity providing the data
 - **Stream ID**: The identifier of the data stream
-- **Time Range**: The time period for which data is being attested
+- **Last record before**: The `before` argument of `get_last_record`; the attestation covers the stream's last record up to this time
 
 ### Signed Attestation Payload
 The payload is a binary blob containing:

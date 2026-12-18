@@ -157,7 +157,7 @@ export class OrderbookAction {
     validateBridge(input.bridge);
     validateMaxSpread(input.maxSpread);
     validateSettleTime(input.settleTime);
-    // Note: minOrderSize is a token amount (not share count), server validates it
+    // Note: the node only checks that minOrderSize is at least 1; it stores it with the market and does not enforce it on orders
 
     return this.kwilClient.execute(
       {

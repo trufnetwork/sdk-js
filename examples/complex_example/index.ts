@@ -1,11 +1,11 @@
 import { NodeTNClient, StreamId, StreamType, TaxonomySet } from '@trufnetwork/sdk-js';
 import { Wallet } from 'ethers';
 
-// Hardcoded private key for demonstration, use your own private key on production
-const wallet = new Wallet("0000000000000000000000000000000000000000000000000000000000000001");
+// Set PRIVATE_KEY to use your own key; the fallback is a demonstration key, never use it on production
+const wallet = new Wallet(process.env.PRIVATE_KEY || "0000000000000000000000000000000000000000000000000000000000000001");
 
 const client = new NodeTNClient({
-    endpoint: "http://localhost:8484", // Adjusted to use local node, you can also use the mainnet endpoint if needed
+    endpoint: process.env.ENDPOINT || "http://localhost:8484", // Local node by default; set ENDPOINT to use testnet or mainnet
     signerInfo: {
         address: wallet.address,
         signer: wallet,
@@ -43,7 +43,7 @@ async function main() {
         // 4. Insert Records into Primitive Streams
         const insertTx1 = await primitiveAction1.insertRecord({
             stream: client.ownStreamLocator(priceStreamId1),
-            eventTime: Date.now(),
+            eventTime: Math.floor(Date.now() / 1000),
             value: "50.75"
         });
         if (!insertTx1.data) throw new Error('Insert Tx1 failed');
@@ -51,7 +51,7 @@ async function main() {
 
         const insertTx2 = await primitiveAction2.insertRecord({
             stream: client.ownStreamLocator(priceStreamId2),
-            eventTime: Date.now(),
+            eventTime: Math.floor(Date.now() / 1000),
             value: "75.25"
         });
         if (!insertTx2.data) throw new Error('Insert Tx2 failed');
@@ -70,7 +70,7 @@ async function main() {
                     weight: "0.4"
                 }
             ],
-            startDate: Date.now()
+            startDate: Math.floor(Date.now() / 1000)
         };
         const taxonomyTx = await composedAction.setTaxonomy(taxonomyData);
         if (!taxonomyTx.data) throw new Error('Taxonomy Tx failed');
@@ -110,8 +110,12 @@ async function main() {
         console.log('✅ Stream lifecycle demonstration complete!');
     } catch (error) {
         console.error('❌ Error in stream lifecycle:', error);
+        process.exitCode = 1;
     }
 }
 
 // Run the main function
-main().catch(console.error); 
+main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+}); 

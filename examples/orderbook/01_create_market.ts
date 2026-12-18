@@ -32,9 +32,7 @@ const DATA_PROVIDER = "0xe5252596672cd0208a881bdb67c9df429916ba92";
 const THRESHOLD = "78000"; // Will BTC be above $78,000?
 const BRIDGE = "hoodi_tt2"; // USDC collateral
 const MAX_SPREAD = 10; // 10 cents max spread for LP rewards
-// Note: Using a smaller value here as kwil-js doesn't support BigInt for INT8 yet
-// For production with 18-decimal tokens, the kwil-js library needs to be updated
-const MIN_ORDER_SIZE = 1000; // Minimum order size (simplified for testing)
+const MIN_ORDER_SIZE = 1000; // Minimum order size, stored with the market; the node does not enforce it on orders
 
 async function main() {
   console.log("=".repeat(60));

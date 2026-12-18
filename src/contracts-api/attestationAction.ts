@@ -35,10 +35,10 @@ import { encodeActionArgs } from '../util/AttestationEncoding';
  * const result = await attestationAction.requestAttestation({
  *   dataProvider: "0x4710a8d8f0d845da110086812a32de6d90d7ff5c",
  *   streamId: "stai0000000000000000000000000000",
- *   actionName: "get_record",
- *   args: [dataProvider, streamId, fromTime, toTime, null, false],
+ *   actionName: "get_last_record", // single-row actions only
+ *   args: [dataProvider, streamId, beforeTime, null, false],
  *   encryptSig: false,
- *   maxFee: 1000000,
+ *   maxFee: "40000000000000000000", // 40 TRUF in wei
  * });
  *
  * // Wait for signing (1-2 blocks)
@@ -67,17 +67,16 @@ export class AttestationAction extends Action {
    * const result = await attestationAction.requestAttestation({
    *   dataProvider: "0x4710a8d8f0d845da110086812a32de6d90d7ff5c",
    *   streamId: "stai0000000000000000000000000000",
-   *   actionName: "get_record",
+   *   actionName: "get_last_record", // get_record, get_index and get_index_change are refused
    *   args: [
    *     "0x4710a8d8f0d845da110086812a32de6d90d7ff5c",
    *     "stai0000000000000000000000000000",
-   *     Math.floor(Date.now() / 1000) - 86400, // 1 day ago
-   *     Math.floor(Date.now() / 1000),
+   *     Math.floor(Date.now() / 1000), // before: now
    *     null,
    *     false,
    *   ],
    *   encryptSig: false,
-   *   maxFee: 1000000,
+   *   maxFee: "40000000000000000000", // 40 TRUF in wei
    * });
    * console.log(`Request TX ID: ${result.requestTxId}`);
    * ```
