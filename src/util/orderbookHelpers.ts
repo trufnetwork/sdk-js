@@ -285,7 +285,7 @@ export interface CreateMarketPayload {
   settleTime: number;
   /** Maximum bid-ask spread allowed, in cents. */
   maxSpread: number;
-  /** Minimum order size in the bridge token's base units (string to avoid precision loss). */
+  /** Minimum order size, stored with the market; the node does not enforce it on orders (string to avoid precision loss). */
   minOrderSize: string;
 }
 

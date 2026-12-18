@@ -579,7 +579,7 @@ Inserts a single record into a stream.
 ```typescript
 const insertResult = await primitiveAction.insertRecord({
   stream: streamLocator,
-  eventTime: Date.now(),
+  eventTime: Math.floor(Date.now() / 1000),
   value: "100.50"
 });
 ```
@@ -1348,16 +1348,18 @@ Where:
 - **timestamps**: Array of Unix timestamps (uint256)
 - **values**: Array of 18-decimal fixed-point integers (int256)
 
+Every action the node attests returns at most one row, so each array holds zero or one entry.
+
 Example decoded output:
 ```javascript
 [
   { values: ["1704067200", "77.051806494788211665"] },
-  { values: ["1704153600", "78.718654581755352351"] },
-  // ...
 ]
 ```
 
 ### Complete Attestation Workflow
+
+Attest a single-row action such as `get_last_record` or `get_first_record`. The node refuses multi-row actions (`get_record`, `get_index`, `get_index_change`) for attestation. Any wallet that can read the stream can request an attestation; no role is needed. Each request charges a fee of 40 TRUF.
 
 ```typescript
 // 1. Request attestation
@@ -1365,10 +1367,16 @@ const attestationAction = client.loadAttestationAction();
 const result = await attestationAction.requestAttestation({
   dataProvider: "0x4710a8d8f0d845da110086812a32de6d90d7ff5c",
   streamId: "stai0000000000000000000000000000",
-  actionName: "get_record",
-  args: [...],
+  actionName: "get_last_record",
+  args: [
+    "0x4710a8d8f0d845da110086812a32de6d90d7ff5c",
+    "stai0000000000000000000000000000",
+    Math.floor(Date.now() / 1000), // before
+    null,  // frozen_at
+    false, // use_cache
+  ],
   encryptSig: false,
-  maxFee: 1000000,
+  maxFee: "40000000000000000000", // 40 TRUF in wei
 });
 
 // 2. Wait for transaction confirmation
@@ -1768,7 +1776,7 @@ Creates a new binary prediction market.
   - `queryComponents: Uint8Array` - ABI-encoded query tuple (use `encodeQueryComponents()`)
   - `settleTime: number` - Unix timestamp for market settlement
   - `maxSpread: number` - Maximum bid-ask spread (1-50 cents)
-  - `minOrderSize: number` - Minimum order size
+  - `minOrderSize: number` - Minimum order size, stored with the market and returned by `getMarketInfo`. It must be at least 1. The node does not enforce it on orders.
 
 ##### Example
 ```typescript

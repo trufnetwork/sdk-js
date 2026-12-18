@@ -51,7 +51,7 @@ export interface MarketInfo {
   settledAt: number | null;
   /** Maximum bid-ask spread allowed (1-50 cents) */
   maxSpread: number;
-  /** Minimum order size (string for large values) */
+  /** Minimum order size, stored with the market; the node does not enforce it on orders (string for large values) */
   minOrderSize: string;
   /** Unix timestamp when market was created */
   createdAt: number;
@@ -77,7 +77,7 @@ export interface MarketSummary {
   winningOutcome: boolean | null;
   /** Maximum bid-ask spread allowed (1-50 cents) */
   maxSpread: number;
-  /** Minimum order size (string for large values) */
+  /** Minimum order size, stored with the market; the node does not enforce it on orders (string for large values) */
   minOrderSize: string;
   /** Unix timestamp when market was created */
   createdAt: number;
@@ -345,7 +345,7 @@ export interface CreateMarketInput {
   settleTime: number;
   /** Maximum bid-ask spread (1-50 cents) */
   maxSpread: number;
-  /** Minimum order size (use string for large values to avoid JS safe integer limits) */
+  /** Minimum order size, stored with the market; the node does not enforce it on orders (use string for large values to avoid JS safe integer limits) */
   minOrderSize: number | string;
 }
 
@@ -447,7 +447,7 @@ export interface BaseBinaryMarketInput {
   settleTime: number;
   /** Maximum bid-ask spread (1-50 cents) */
   maxSpread: number;
-  /** Minimum order size (use string for large values to avoid JS safe integer limits) */
+  /** Minimum order size, stored with the market; the node does not enforce it on orders (use string for large values to avoid JS safe integer limits) */
   minOrderSize: number | string;
 }
 
@@ -591,7 +591,7 @@ export interface BaseOutcomeMarketInput extends OutcomeQueryInput {
   settleTime: number;
   /** Maximum bid-ask spread (1-50 cents) */
   maxSpread: number;
-  /** Minimum order size (use string for large values to avoid JS safe integer limits) */
+  /** Minimum order size, stored with the market; the node does not enforce it on orders (use string for large values to avoid JS safe integer limits) */
   minOrderSize: number | string;
 }
 

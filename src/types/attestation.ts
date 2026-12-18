@@ -24,7 +24,8 @@ export interface RequestAttestationInput {
 
   /**
    * Action name to attest (must be in allowlist)
-   * Example: "get_record", "get_index"
+   * Example: "get_last_record", "get_first_record"
+   * The node refuses multi-row actions (get_record, get_index, get_index_change).
    */
   actionName: string;
 

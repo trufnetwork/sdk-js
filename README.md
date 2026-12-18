@@ -300,25 +300,26 @@ Data attestations enable validators to cryptographically sign query results, pro
 
 #### Requesting an Attestation
 
+An attestation covers the result of one single-row action, such as `get_last_record` or `get_first_record`. The node refuses multi-row actions (`get_record`, `get_index`, `get_index_change`) for attestation. Any wallet that can read the stream can request an attestation; no role is needed. Each request charges a fee of 40 TRUF.
+
 ```typescript
 // Load the attestation action
 const attestationAction = client.loadAttestationAction();
 
-// Request a signed attestation of query results
+// Request a signed attestation of the stream's latest record
 const result = await attestationAction.requestAttestation({
 	dataProvider: "0x4710a8d8f0d845da110086812a32de6d90d7ff5c",
 	streamId: "stai0000000000000000000000000000",
-	actionName: "get_record", // Action to attest
+	actionName: "get_last_record", // Action to attest (single row)
 	args: [
 		"0x4710a8d8f0d845da110086812a32de6d90d7ff5c",
 		"stai0000000000000000000000000000",
-		Math.floor(Date.now() / 1000) - 86400, // from: 1 day ago
-		Math.floor(Date.now() / 1000),         // to: now
+		Math.floor(Date.now() / 1000), // before: now
 		null,  // frozen_at
 		false, // use_cache
 	],
 	encryptSig: false, // Encryption not implemented in MVP
-	maxFee: 1000000,   // Maximum fee willing to pay
+	maxFee: "40000000000000000000", // Maximum fee in wei (40 TRUF)
 });
 
 console.log(`Request TX ID: ${result.requestTxId}`);

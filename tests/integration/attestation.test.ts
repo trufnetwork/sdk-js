@@ -24,17 +24,16 @@ describe.skip.sequential(
         const dataProvider = "0x4710a8d8f0d845da110086812a32de6d90d7ff5c";
         const streamId = "stai0000000000000000000000000000";
         const now = Math.floor(Date.now() / 1000);
-        const weekAgo = now - 7 * 24 * 60 * 60;
 
+        // The node refuses multi-row actions such as get_record for attestation
         const result = await attestationAction.requestAttestation({
           dataProvider,
           streamId,
-          actionName: "get_record",
+          actionName: "get_last_record",
           args: [
             dataProvider,
             streamId,
-            weekAgo,
-            now,
+            now, // before
             null, // frozen_at
             false, // use_cache (will be forced to false by node)
           ],
@@ -59,18 +58,17 @@ describe.skip.sequential(
       async ({ defaultClient }) => {
         const attestationAction = defaultClient.loadAttestationAction();
 
-        // Request an attestation with unique time range (offset by 1 hour to avoid duplicate)
+        // Request an attestation with a unique cutoff (1 hour back to avoid duplicate)
         const dataProvider = "0x4710a8d8f0d845da110086812a32de6d90d7ff5c";
         const streamId = "stai0000000000000000000000000000";
         const now = Math.floor(Date.now() / 1000);
-        const weekAgo = now - 7 * 24 * 60 * 60;
-        const weekAgoOffset = weekAgo + 3600; // Add 1 hour offset for uniqueness
+        const before = now - 3600; // 1 hour back for uniqueness
 
         const requestResult = await attestationAction.requestAttestation({
           dataProvider,
           streamId,
-          actionName: "get_record",
-          args: [dataProvider, streamId, weekAgoOffset, now, null, false],
+          actionName: "get_last_record",
+          args: [dataProvider, streamId, before, null, false],
           encryptSig: false,
           maxFee: '50000000000000000000', // 50 TRUF (attestation fee is 40 TRUF)
         });
@@ -140,18 +138,17 @@ describe.skip.sequential(
       async ({ defaultClient }) => {
         const attestationAction = defaultClient.loadAttestationAction();
 
-        // First, create an attestation so we have something to list (with unique time range)
+        // First, create an attestation so we have something to list (with unique cutoff)
         const dataProvider = "0x4710a8d8f0d845da110086812a32de6d90d7ff5c";
         const streamId = "stai0000000000000000000000000000";
         const now = Math.floor(Date.now() / 1000);
-        const weekAgo = now - 7 * 24 * 60 * 60;
-        const weekAgoOffset = weekAgo + 7200; // Add 2 hours offset for uniqueness
+        const before = now - 7200; // 2 hours back for uniqueness
 
         const requestResult = await attestationAction.requestAttestation({
           dataProvider,
           streamId,
-          actionName: "get_record",
-          args: [dataProvider, streamId, weekAgoOffset, now, null, false],
+          actionName: "get_last_record",
+          args: [dataProvider, streamId, before, null, false],
           encryptSig: false,
           maxFee: '50000000000000000000', // 50 TRUF (attestation fee is 40 TRUF)
         });
@@ -372,18 +369,17 @@ describe.skip.sequential(
       async ({ defaultClient }) => {
         const attestationAction = defaultClient.loadAttestationAction();
 
-        // First, create an attestation so we have a request_tx_id to filter by (with unique time range)
+        // First, create an attestation so we have a request_tx_id to filter by (with unique cutoff)
         const dataProvider = "0x4710a8d8f0d845da110086812a32de6d90d7ff5c";
         const streamId = "stai0000000000000000000000000000";
         const now = Math.floor(Date.now() / 1000);
-        const weekAgo = now - 7 * 24 * 60 * 60;
-        const weekAgoOffset = weekAgo + 10800; // Add 3 hours offset for uniqueness
+        const before = now - 10800; // 3 hours back for uniqueness
 
         const requestResult = await attestationAction.requestAttestation({
           dataProvider,
           streamId,
-          actionName: "get_record",
-          args: [dataProvider, streamId, weekAgoOffset, now, null, false],
+          actionName: "get_last_record",
+          args: [dataProvider, streamId, before, null, false],
           encryptSig: false,
           maxFee: '50000000000000000000', // 50 TRUF (attestation fee is 40 TRUF)
         });
@@ -455,14 +451,13 @@ describe.skip.sequential(
         const dataProvider = "0x4710a8d8f0d845da110086812a32de6d90d7ff5c";
         const streamId = "stai0000000000000000000000000000";
         const now = Math.floor(Date.now() / 1000);
-        const weekAgo = now - 7 * 24 * 60 * 60;
-        const weekAgoOffset = weekAgo + 14400; // Add 4 hours offset for uniqueness
+        const before = now - 14400; // 4 hours back for uniqueness
 
         const requestResult = await attestationAction.requestAttestation({
           dataProvider,
           streamId,
-          actionName: "get_record",
-          args: [dataProvider, streamId, weekAgoOffset, now, null, false],
+          actionName: "get_last_record",
+          args: [dataProvider, streamId, before, null, false],
           encryptSig: false,
           maxFee: '50000000000000000000', // 50 TRUF (attestation fee is 40 TRUF)
         });

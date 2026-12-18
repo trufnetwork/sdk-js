@@ -14,7 +14,7 @@ This example demonstrates the complete lifecycle of stream management in the TRU
 
 - Node.js 18+
 - pnpm (recommended)
-- Local TRUF.NETWORK node or mainnet access
+- Local TRUF.NETWORK node, or testnet or mainnet access with a funded key
 
 ## Setup
 
@@ -23,15 +23,20 @@ This example demonstrates the complete lifecycle of stream management in the TRU
 pnpm add @trufnetwork/sdk-js@latest
 pnpm install
 
-# Execute the script
+# Execute the script against a local node
 pnpm start
+
+# Or against testnet, with your own funded key
+ENDPOINT=https://gateway.testnet.truf.network PRIVATE_KEY=<your key> pnpm start
 ```
+
+The script exits with code 1 if any step fails.
 
 ## What This Example Does
 
 The script performs the following steps:
 
-1. Initialize a TRUF.NETWORK client with a demonstration private key
+1. Initialize a TRUF.NETWORK client with `PRIVATE_KEY`, or a demonstration private key if it is not set
 2. Generate unique stream IDs for:
    - Two primitive streams
    - One composed stream
@@ -55,22 +60,23 @@ The script performs the following steps:
 
 ## Important Notes
 
-- **WARNING**: This example uses a hardcoded private key for demonstration purposes.
+- **WARNING**: Without `PRIVATE_KEY`, this example uses a hardcoded private key for demonstration purposes.
 - **NEVER** use hardcoded private keys in production environments.
 - Always keep your private keys secure and use environment variables or secure key management in real applications.
-- The example is configured to use a local node (`http://localhost:8484`). Adjust the endpoint as needed.
+- The example uses a local node (`http://localhost:8484`) unless `ENDPOINT` is set.
+- Creating streams needs no role. Each run pays fees in TRUF: 100 TRUF per stream created (three streams), 1 TRUF per insert transaction (two inserts) and 10 TRUF per taxonomy child (two children), 322 TRUF in all. Destroying streams has no fee.
 
 ## Customization
 
 To adapt this example to your use case:
-- Replace the hardcoded private key with your own
+- Set `PRIVATE_KEY` to your own private key
 - Modify stream generation, record insertion, and taxonomy setup as needed
-- Change the endpoint to your preferred TRUF.NETWORK node
+- Set `ENDPOINT` to your preferred TRUF.NETWORK node
 
 ## Troubleshooting
 
 - Ensure you have a stable internet connection
-- Verify you have sufficient funds for transaction fees
+- Verify you have sufficient funds for transaction fees (322 TRUF per run)
 - Check network connectivity to the TRUF.NETWORK gateway
 - Confirm local node is running if using `localhost`
 

@@ -49,13 +49,14 @@ async function main() {
   const dataProvider = "0x4710a8d8f0d845da110086812a32de6d90d7ff5c"; // AI Index data provider
   const streamId = "stai0000000000000000000000000000"; // AI Index stream
 
-  // Query data from January 2024 (when the stream has data)
-  const startTime = 1704067200; // Jan 1, 2024 00:00:00 UTC
-  const endTime = startTime + (30 * 24 * 60 * 60); // 30 days later
+  // Attest the last record up to a cutoff in January 2024 (when the stream has data).
+  // Attestation takes single-row actions such as get_last_record and get_first_record.
+  // The node refuses multi-row actions (get_record, get_index, get_index_change).
+  const before = 1706659200; // Jan 31, 2024 00:00:00 UTC
 
   console.log(`Data Provider: ${dataProvider}`);
   console.log(`Stream ID: ${streamId}`);
-  console.log(`Time Range: ${new Date(startTime * 1000).toISOString()} to ${new Date(endTime * 1000).toISOString()}`);
+  console.log(`Last record before: ${new Date(before * 1000).toISOString()}`);
   console.log(`  (Using historical data from January 2024)\n`);
 
   // ===== 3. List My Recent Attestations =====
@@ -144,7 +145,8 @@ async function main() {
       console.log(`   Stream ID: ${parsed.streamId}`);
       console.log(`   Action ID: ${parsed.actionId}\n`);
 
-      console.log(`📊 Attested Query Result (from get_record):`);
+      // This attestation comes from the wallet's history, so it may be of any action (see Action ID)
+      console.log(`📊 Attested Query Result:`);
       if (parsed.result.length === 0) {
         console.log(`   No records found`);
       } else {
@@ -175,12 +177,11 @@ async function main() {
     requestResult = await attestationAction.requestAttestation({
       dataProvider,
       streamId,
-      actionName: "get_record", // Attest the get_record query
+      actionName: "get_last_record", // Attest the get_last_record query (single row)
       args: [
         dataProvider,
         streamId,
-        startTime,
-        endTime,
+        before,
         null, // frozen_at (not used)
         false, // use_cache (will be forced to false for determinism)
       ],
@@ -269,7 +270,7 @@ async function main() {
         console.log(`   Stream ID: ${parsed.streamId}`);
         console.log(`   Action ID: ${parsed.actionId}\n`);
 
-        console.log(`📊 Attested Query Result (from get_record):`);
+        console.log(`📊 Attested Query Result (from get_last_record):`);
         if (parsed.result.length === 0) {
           console.log(`   No records found`);
         } else {
