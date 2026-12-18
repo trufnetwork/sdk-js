@@ -2137,13 +2137,22 @@ await orderbook.placeSplitLimitOrder({
 
 #### `orderbook.cancelOrder(input: CancelOrderInput): Promise<TxReceipt>`
 
-Cancels an open order (cannot cancel holdings where price=0).
+Cancels an open order (cannot cancel holdings where price=0). Pass the price as
+the order book stores it: negative for a buy order, positive for a sell order.
 
 ```typescript
+// Cancel a buy order placed at 55c
 await orderbook.cancelOrder({
   queryId: market.id,
   outcome: true,
-  price: 55, // Price of order to cancel
+  price: -55,
+});
+
+// Cancel a sell order listed at 60c
+await orderbook.cancelOrder({
+  queryId: market.id,
+  outcome: true,
+  price: 60,
 });
 ```
 

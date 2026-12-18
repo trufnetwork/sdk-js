@@ -1,6 +1,9 @@
 import { KwilSigner, NodeKwil, Utils } from "@trufnetwork/kwil-js";
-import { describe, it, expect, vi } from "vitest";
+import { Wallet } from "ethers";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { NodeTNClient } from "../client/nodeClient";
 import { MAAAction } from "./maaActions";
+import { startTestGateway, type TestGateway } from "./testGateway";
 import { MAAAddress } from "../util/MAAAddress";
 
 /**
@@ -124,6 +127,81 @@ describe("MAAAction.executeAgentAction", () => {
     await expect(
       action.executeAgentAction({ maaAddress: addr20Hex, action: "a" }),
     ).rejects.toThrow("no transaction hash returned");
+  });
+
+  it("leaves a negative number pinned to a type other than INT8 as given", async () => {
+    const maaExec = vi.fn().mockResolvedValue(okResponse("0x01"));
+    const action = makeAction(maaExec);
+    const types = [Utils.DataType.Numeric(36, 18)];
+
+    await action.executeAgentAction({ maaAddress: addr20Hex, action: "a", args: [-5], types });
+
+    const body = maaExec.mock.calls[0][0];
+    expect(body.inputs).toEqual([-5]);
+    expect(body.types).toBe(types);
+  });
+});
+
+/**
+ * executeAgentAction on the wire: the owner cancels the bot's resting buy order as the agent wallet,
+ * the call the node's lp_vault_test makes with cancel_order(market, true, -40). Each test sends it
+ * through a real client to a stand-in gateway, so kwil-js builds, encodes and signs the maa_exec
+ * transaction as it would for a node, and compares the broadcast payload with the bytes kwil-db's Go
+ * encoder writes for the same call.
+ */
+describe("MAAAction.executeAgentAction negative INT8 arguments", () => {
+  // kwil-db core/types MAAExec{MAAAddress: 0x11 x 20, Namespace: "main", Action: "cancel_order",
+  // Arguments: [EncodeValue(int64(7)), EncodeValue(true), EncodeValue(int64(-40))]}.MarshalBinary()
+  const goCancelBuy =
+    "0000140000001111111111111111111111111111111111111111040000006d61696e0c00000063616e63656c5f6f7264" +
+    "657203002400000000000f000000000000000004696e743800000000000100090000000100000000000000071d000000" +
+    "00000f000000000000000004626f6f6c000000000001000200000001012400000000000f000000000000000004696e74" +
+    "38000000000001000900000001ffffffffffffffd8";
+
+  const toHex = (bytes: Uint8Array) =>
+    Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+
+  const wallet = Wallet.createRandom();
+  let gateway: TestGateway | undefined;
+
+  afterEach(async () => {
+    await gateway?.close();
+    gateway = undefined;
+  });
+
+  async function maa() {
+    gateway = await startTestGateway();
+    const client = new NodeTNClient({
+      endpoint: gateway.url,
+      signerInfo: { address: wallet.address, signer: wallet },
+      chainId: "test-chain",
+    });
+    return client.loadMAAAction();
+  }
+
+  it("sends a buy order's negative price given as a plain number as a signed int8", async () => {
+    const action = await maa();
+    await action.executeAgentAction({
+      maaAddress: addr20Hex,
+      action: "cancel_order",
+      args: [7, true, -40],
+      // Pin only the market id: an inferred INT8 carries the digit count as metadata, Go writes 0.
+      types: [Utils.DataType.Int],
+    });
+
+    expect(gateway!.payloads.map(toHex)).toEqual([goCancelBuy]);
+  });
+
+  it("sends a negative price pinned as INT8 as a signed int8", async () => {
+    const action = await maa();
+    await action.executeAgentAction({
+      maaAddress: addr20Hex,
+      action: "cancel_order",
+      args: [7, true, -40],
+      types: [Utils.DataType.Int, Utils.DataType.Boolean, Utils.DataType.Int],
+    });
+
+    expect(gateway!.payloads.map(toHex)).toEqual([goCancelBuy]);
   });
 });
 

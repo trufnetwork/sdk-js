@@ -1,6 +1,9 @@
-import { KwilSigner, NodeKwil } from "@trufnetwork/kwil-js";
-import { describe, it, expect, vi } from "vitest";
+import { KwilSigner, NodeKwil, Utils } from "@trufnetwork/kwil-js";
+import { Wallet } from "ethers";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { NodeTNClient } from "../client/nodeClient";
 import { OrderbookAction } from "./orderbookAction";
+import { startTestGateway, type TestGateway } from "./testGateway";
 import type { ConsolidatedLevel } from "../types/orderbook";
 import { decodeMarketData, isMarketRefunded } from "../util/orderbookHelpers";
 
@@ -152,6 +155,125 @@ describe("OrderbookAction.getCollateralByWallet", () => {
     await expect(action.getCollateralByWallet(wallet, "hoodi_tt2")).rejects.toThrow(
       "Failed to get collateral by wallet: 503",
     );
+  });
+});
+
+/**
+ * Order prices on the wire. The node keeps a buy order at a negative price, so
+ * cancel_order takes -10 for a 10 cent bid and change_bid takes two negative
+ * prices. Each test sends the order through a real client to a stand-in
+ * gateway (kwil-js builds, encodes and signs the transaction as it would for a
+ * node), decodes the broadcast payload, and checks every price against the
+ * bytes kwil-db's Go encoder writes for the same int64, which is what sdk-go
+ * sends.
+ */
+describe("OrderbookAction order prices", () => {
+  // kwil-db core/types EncodeValue(int64(v)).MarshalBinary(): an int8 type with
+  // zero metadata, then the value as 8 big-endian two's complement bytes.
+  const goInt8 = (valueHex: string) =>
+    "00000f000000000000000004696e7438000000000001000900000001" + valueHex;
+
+  const toHex = (bytes: Uint8Array) =>
+    Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+
+  const wallet = Wallet.createRandom();
+  let gateway: TestGateway | undefined;
+
+  afterEach(async () => {
+    await gateway?.close();
+    gateway = undefined;
+  });
+
+  async function orderbook() {
+    gateway = await startTestGateway([
+      { name: "cancel_order", parameterNames: ["$query_id", "$outcome", "$price"] },
+      {
+        name: "change_bid",
+        parameterNames: ["$query_id", "$outcome", "$old_price", "$new_price", "$new_amount"],
+      },
+    ]);
+    const client = new NodeTNClient({
+      endpoint: gateway.url,
+      signerInfo: { address: wallet.address, signer: wallet },
+      chainId: "test-chain",
+    });
+    return client.loadOrderbookAction();
+  }
+
+  /** The one broadcast transaction's action and its arguments as the node reads them. */
+  function sent() {
+    expect(gateway!.payloads).toHaveLength(1);
+    const payload = Utils.decodeActionExecution(gateway!.payloads[0]);
+    expect(payload.dbid).toBe("main");
+    expect(payload.arguments).toHaveLength(1);
+    const args = payload.arguments[0].map((ev) => ({
+      type: ev.type.name,
+      value: Utils.decodeValue(ev),
+      hex: toHex(Utils.encodeEncodedValue(ev)),
+    }));
+    return { action: payload.action, args };
+  }
+
+  it("cancels a buy order at its negative price, sent as a signed int8", async () => {
+    const action = await orderbook();
+    await action.cancelOrder({ queryId: 7, outcome: true, price: -10 });
+
+    const { action: name, args } = sent();
+    expect(name).toBe("cancel_order");
+    expect(args.map(({ type, value }) => ({ type, value }))).toEqual([
+      { type: "int8", value: 7n },
+      { type: "bool", value: true },
+      { type: "int8", value: -10n },
+    ]);
+    expect(args[2].hex).toBe(goInt8("fffffffffffffff6"));
+  });
+
+  it("cancels a sell order at its positive price", async () => {
+    const action = await orderbook();
+    await action.cancelOrder({ queryId: 7, outcome: false, price: 44 });
+
+    const { action: name, args } = sent();
+    expect(name).toBe("cancel_order");
+    expect(args.map(({ type, value }) => ({ type, value }))).toEqual([
+      { type: "int8", value: 7n },
+      { type: "bool", value: false },
+      { type: "int8", value: 44n },
+    ]);
+    expect(args[2].hex).toBe(goInt8("000000000000002c"));
+  });
+
+  it("changes a bid with both negative prices sent as signed int8", async () => {
+    const action = await orderbook();
+    await action.changeBid({
+      queryId: 7,
+      outcome: true,
+      oldPrice: -54,
+      newPrice: -50,
+      newAmount: 100,
+    });
+
+    const { action: name, args } = sent();
+    expect(name).toBe("change_bid");
+    expect(args.map(({ type, value }) => ({ type, value }))).toEqual([
+      { type: "int8", value: 7n },
+      { type: "bool", value: true },
+      { type: "int8", value: -54n },
+      { type: "int8", value: -50n },
+      { type: "int8", value: 100n },
+    ]);
+    expect(args[2].hex).toBe(goInt8("ffffffffffffffca"));
+    expect(args[3].hex).toBe(goInt8("ffffffffffffffce"));
+  });
+
+  it("refuses a price that is not a whole number before sending", async () => {
+    const action = await orderbook();
+    await expect(
+      action.cancelOrder({ queryId: 7, outcome: true, price: -10.5 }),
+    ).rejects.toThrow("cancelOrder: Price must be an integer");
+    await expect(
+      action.changeBid({ queryId: 7, outcome: true, oldPrice: -54, newPrice: -50.5, newAmount: 100 }),
+    ).rejects.toThrow("changeBid: Price must be an integer");
+    expect(gateway!.payloads).toHaveLength(0);
   });
 });
 

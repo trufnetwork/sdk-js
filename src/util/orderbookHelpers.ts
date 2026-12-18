@@ -13,6 +13,7 @@ import {
   decodeQueryComponents
 } from "./AttestationEncoding";
 import type { DecodedTransactionPayload } from "./TransactionPayload";
+import { signedInt8 } from "./signedInt8";
 import type {
   IndexChangeInRangeV2Input,
   PriceThresholdV2Input,
@@ -1183,6 +1184,24 @@ export function validatePrice(price: number, operation: string): void {
   if (price < 1 || price > 99) {
     throw new Error(`${operation}: Price must be between 1 and 99 cents`);
   }
+}
+
+/**
+ * Prepares an order price that may be negative (a buy order's price as the
+ * node stores it) for an INT8 action argument. Send it with
+ * `Utils.DataType.Int` for that argument in the action's `types`; see
+ * signedInt8 for why a plain negative number cannot be sent.
+ *
+ * @param price - Price in cents, negative for a buy order
+ * @param operation - Operation name for error message
+ * @returns The value to pass for the price argument
+ * @throws Error if price is not an integer
+ */
+export function signedPriceArg(price: number, operation: string): Types.ValueType {
+  if (!Number.isSafeInteger(price)) {
+    throw new Error(`${operation}: Price must be an integer`);
+  }
+  return signedInt8(price);
 }
 
 /**

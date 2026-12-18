@@ -377,7 +377,7 @@ export interface CancelOrderInput {
   queryId: number;
   /** Outcome: true=YES, false=NO */
   outcome: boolean;
-  /** Price of order to cancel (cannot be 0) */
+  /** Price of order to cancel: negative for a buy order, positive for a sell order (cannot be 0) */
   price: number;
 }
 

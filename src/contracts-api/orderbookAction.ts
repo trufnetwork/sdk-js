@@ -5,7 +5,7 @@
  * Markets are automatically settled based on real-world data from trusted data providers.
  */
 
-import { KwilSigner, NodeKwil, WebKwil, Types } from "@trufnetwork/kwil-js";
+import { KwilSigner, NodeKwil, WebKwil, Types, Utils } from "@trufnetwork/kwil-js";
 import {
   MarketInfo,
   MarketSummary,
@@ -68,6 +68,7 @@ import {
   dbBytesToUint8Array,
   decodeMarketData,
   validatePrice,
+  signedPriceArg,
   validateAmount,
   validateBridge,
   validateMaxSpread,
@@ -452,6 +453,8 @@ export class OrderbookAction {
   /**
    * Cancels an open order.
    *
+   * Pass the price as the order book stores it: negative for a buy order
+   * (-56 cancels a bid at 56 cents), positive for a sell order.
    * Cannot cancel holdings (price = 0).
    *
    * @param input - Order to cancel
@@ -472,9 +475,11 @@ export class OrderbookAction {
           {
             $query_id: input.queryId,
             $outcome: input.outcome,
-            $price: input.price,
+            $price: signedPriceArg(input.price, "cancelOrder"),
           },
         ],
+        // A buy order's price is negative; see signedPriceArg.
+        types: { $price: Utils.DataType.Int },
         description: "TN SDK - Cancel order",
       },
       this.kwilSigner
@@ -505,11 +510,16 @@ export class OrderbookAction {
           {
             $query_id: input.queryId,
             $outcome: input.outcome,
-            $old_price: input.oldPrice,
-            $new_price: input.newPrice,
+            $old_price: signedPriceArg(input.oldPrice, "changeBid"),
+            $new_price: signedPriceArg(input.newPrice, "changeBid"),
             $new_amount: input.newAmount,
           },
         ],
+        // Both prices are negative; see signedPriceArg.
+        types: {
+          $old_price: Utils.DataType.Int,
+          $new_price: Utils.DataType.Int,
+        },
         description: "TN SDK - Change bid",
       },
       this.kwilSigner
