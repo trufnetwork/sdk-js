@@ -1181,7 +1181,7 @@ Waits for transaction confirmation with optional timeout. Use this for operation
 
 #### Parameters
 - `txHash: string` - Transaction hash from operation result
-- `timeout?: number` - Maximum wait time in milliseconds (default: 30000)
+- `timeout?: number` - Maximum wait time in milliseconds (default: 12000). A timeout means the transaction is not in a block yet; it can still be included later
 
 #### Returns
 - `Promise<TransactionReceipt>` - Transaction receipt with confirmation status

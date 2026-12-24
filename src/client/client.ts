@@ -73,6 +73,10 @@ export abstract class BaseTNClient<T extends EnvironmentType> {
           .catch(() => ({ data: undefined, status: undefined }));
         switch (receipt.status) {
           case 200:
+            // Still in the mempool: the node knows the transaction but has no result yet
+            if (!receipt.data?.tx_result) {
+              break;
+            }
             if (receipt.data?.tx_result?.log !== undefined && receipt.data?.tx_result?.log.includes("ERROR")) {
               reject(
                   new Error(
