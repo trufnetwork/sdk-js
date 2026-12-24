@@ -224,6 +224,31 @@ await primitiveAction.insertRecord({
 });
 ```
 
+##### Inserting Several Records
+
+The network charges a write fee of 1 TRUF per insert transaction, not per record:
+
+| Method | Records | Transactions | Fee |
+|--------|---------|--------------|-----|
+| `insertRecord(record)` | 1 | 1 | 1 TRUF |
+| `insertRecords(records)` | 1 to 10 | 1 | 1 TRUF |
+| `insertAll(records)` | Any number | 1 per 10 records | 1 TRUF per started group of 10 |
+
+```typescript
+const stream = client.ownStreamLocator(streamId);
+
+// Up to 10 records: one transaction, 1 TRUF
+await primitiveAction.insertRecords([
+	{ stream, eventTime: 1735689600, value: "100.50" },
+	{ stream, eventTime: 1735776000, value: "101.25" },
+]);
+
+// Any number of records: 25 records are 3 transactions, 3 TRUF
+const receipts = await primitiveAction.insertAll(records);
+```
+
+`insertRecords` throws an error for more than 10 records and sends nothing. If a transaction cannot be sent, `insertAll` stops and throws an error with the receipts of the ones already sent. A transaction that was sent can still fail in its block: check each receipt with `client.waitForTx`, or call `insertAll(records, true)` to wait for each block and stop at the first failure. See the [API Reference](./docs/api-reference.md#record-insertion) for how to continue from there.
+
 #### Creating a Composed Stream
 
 A composed stream aggregates data from multiple primitive streams with configurable weights.
@@ -619,7 +644,9 @@ For other bundlers or serverless platforms, consult their documentation on modul
 |-----------|--------|
 | Deploy primitive stream | `client.deployStream(streamId, StreamType.Primitive)` |
 | Deploy composed stream | `client.deployStream(streamId, StreamType.Composed)` |
-| Insert records | `primitiveAction.insertRecord({stream, eventTime, value})` |
+| Insert one record (1 TRUF) | `primitiveAction.insertRecord({stream, eventTime, value})` |
+| Insert up to 10 records (1 TRUF) | `primitiveAction.insertRecords([{stream, eventTime, value}, ...])` |
+| Insert any number of records (1 TRUF per group of 10) | `primitiveAction.insertAll([{stream, eventTime, value}, ...])` |
 | Get stream data | `streamAction.getRecord({stream, from, to})` |
 | Set stream taxonomy | `composedAction.setTaxonomy({stream, taxonomyItems, startDate})` |
 | Get stream taxonomy | `composedAction.getTaxonomiesForStreams({streams, latestOnly})` |

@@ -9,7 +9,7 @@ export type { TNClientOptions, SignerInfo, ListStreamsInput, GetLastTransactions
 
 // Contract APIs
 export { Action } from "./contracts-api/action";
-export { PrimitiveAction } from "./contracts-api/primitiveAction";
+export { PrimitiveAction, BulkInsertError, MAX_RECORDS_PER_TX } from "./contracts-api/primitiveAction";
 export { ComposedAction } from "./contracts-api/composedAction";
 export { RoleManagement } from "./contracts-api/roleManagement";
 export { AttestationAction } from "./contracts-api/attestationAction";

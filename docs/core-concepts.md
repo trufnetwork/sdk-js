@@ -67,10 +67,10 @@ await composedAction.setTaxonomy({
 
 ### Optimization Techniques
 
-- Batch record insertions
+- Batch record insertions. The network charges 1 TRUF per insert transaction, and one transaction carries up to 10 records. For more than 10, `insertAll` sends one transaction per 10 records.
 
 ```typescript
-// Batch record insertion
+// Batch record insertion: one transaction, 1 TRUF
 await primitiveAction.insertRecords([
 	{ stream: stream1, eventTime: 1, value: "1" },
 	{ stream: stream2, eventTime: 2, value: "2" },
