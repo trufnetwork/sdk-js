@@ -55,3 +55,31 @@ describe("waitForTx", () => {
     await check;
   });
 });
+
+describe("withdraw and transfer", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("name the transaction in the error when the wait times out", async () => {
+    const client = makeClient();
+    const sent = async () => ({ status: 200, data: { tx_hash: "aa" } });
+    vi.spyOn(client, "loadAction").mockReturnValue({ bridgeTokens: sent, transfer: sent } as never);
+
+    const checks = [
+      expect(client.withdraw("eth_truf", "1", "0x0")).rejects.toThrow(
+        "Bridge tokens transaction failed: Transaction failed: Timeout (transaction aa)",
+      ),
+      expect(client.transfer("eth_truf", "0x0", "1")).rejects.toThrow(
+        "Transfer transaction failed: Transaction failed: Timeout (transaction aa)",
+      ),
+    ];
+    await vi.advanceTimersByTimeAsync(12000);
+
+    await Promise.all(checks);
+  });
+});

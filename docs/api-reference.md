@@ -1181,7 +1181,7 @@ Waits for transaction confirmation with optional timeout. Use this for operation
 
 #### Parameters
 - `txHash: string` - Transaction hash from operation result
-- `timeout?: number` - Maximum wait time in milliseconds (default: 12000). A timeout means the transaction is not in a block yet; it can still be included later
+- `timeout?: number` - Maximum wait time in milliseconds (default: 12000). A timeout means no result was seen in that time. The transaction may be in a block already, or get into one later, so call `waitForTx` again with the same hash before you send it again
 
 #### Returns
 - `Promise<TransactionReceipt>` - Transaction receipt with confirmation status
@@ -1516,7 +1516,7 @@ Initiates a withdrawal by bridging tokens from TN to a destination chain. This i
 - `recipient: string` - Recipient address on the destination chain
 
 #### Returns
-- `Promise<string>` - Transaction hash of the withdrawal
+- `Promise<string>` - Transaction hash of the withdrawal. If it throws with `Timeout`, the withdrawal may still go through. The error message ends with the transaction hash: call `client.waitForTx` with it before you send the withdrawal again.
 
 #### Example
 ```typescript
@@ -1548,7 +1548,7 @@ The caller pays a **1-token action fee** on top of `amount`, denominated in the 
 - `amount: string` — Transfer amount in wei (as string to preserve precision).
 
 #### Returns
-- `Promise<string>` — Transaction hash of the transfer.
+- `Promise<string>` — Transaction hash of the transfer. If it throws with `Timeout`, the transfer may still go through. The error message ends with the transaction hash: call `client.waitForTx` with it before you send the transfer again.
 
 #### Example — Refill bot pattern
 ```typescript

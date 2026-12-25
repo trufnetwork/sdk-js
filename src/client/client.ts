@@ -391,7 +391,7 @@ export abstract class BaseTNClient<T extends EnvironmentType> {
     try {
       await this.waitForTx(bridgeResult.data.tx_hash);
     } catch (error) {
-      throw new Error(`Bridge tokens transaction failed: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`Bridge tokens transaction failed: ${error instanceof Error ? error.message : String(error)} (transaction ${bridgeResult.data.tx_hash})`);
     }
 
     // Return the transaction hash
@@ -422,7 +422,7 @@ export abstract class BaseTNClient<T extends EnvironmentType> {
     try {
       await this.waitForTx(transferResult.data.tx_hash);
     } catch (error) {
-      throw new Error(`Transfer transaction failed: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`Transfer transaction failed: ${error instanceof Error ? error.message : String(error)} (transaction ${transferResult.data.tx_hash})`);
     }
 
     return transferResult.data.tx_hash;
