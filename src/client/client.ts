@@ -73,6 +73,10 @@ export abstract class BaseTNClient<T extends EnvironmentType> {
           .catch(() => ({ data: undefined, status: undefined }));
         switch (receipt.status) {
           case 200:
+            // Still in the mempool: the node knows the transaction but has no result yet
+            if (!receipt.data?.tx_result) {
+              break;
+            }
             if (receipt.data?.tx_result?.log !== undefined && receipt.data?.tx_result?.log.includes("ERROR")) {
               reject(
                   new Error(
@@ -387,7 +391,7 @@ export abstract class BaseTNClient<T extends EnvironmentType> {
     try {
       await this.waitForTx(bridgeResult.data.tx_hash);
     } catch (error) {
-      throw new Error(`Bridge tokens transaction failed: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`Bridge tokens transaction failed: ${error instanceof Error ? error.message : String(error)} (transaction ${bridgeResult.data.tx_hash})`);
     }
 
     // Return the transaction hash
@@ -418,7 +422,7 @@ export abstract class BaseTNClient<T extends EnvironmentType> {
     try {
       await this.waitForTx(transferResult.data.tx_hash);
     } catch (error) {
-      throw new Error(`Transfer transaction failed: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`Transfer transaction failed: ${error instanceof Error ? error.message : String(error)} (transaction ${transferResult.data.tx_hash})`);
     }
 
     return transferResult.data.tx_hash;
