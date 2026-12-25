@@ -84,7 +84,7 @@ const streamLocator = {
 // Load primitive action client
 const primitiveStream = client.loadPrimitiveAction();
 
-// Insert records
+// Insert up to 10 records in one transaction, for 1 TRUF
 const insertTx = await primitiveStream.insertRecords([
 	{
 		stream: streamLocator,

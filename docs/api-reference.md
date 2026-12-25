@@ -566,6 +566,8 @@ await client.destroyStream({
 
 ## Record Insertion
 
+The network charges a write fee of 1 TRUF per insert transaction, not per record. One transaction carries up to 10 records, so 10 records in one `insertRecords` call cost 1 TRUF, and 10 `insertRecord` calls cost 10 TRUF.
+
 ### `streamAction.insertRecord(options: InsertRecordOptions): Promise<InsertResult>`
 Inserts a single record into a stream.
 
@@ -584,11 +586,14 @@ const insertResult = await primitiveAction.insertRecord({
 });
 ```
 
-### `streamAction.insertRecords(records: InsertRecordOptions[]): Promise<BatchInsertResult>`
-Batch inserts multiple records for efficiency.
+### `streamAction.insertRecords(records: InsertRecordInput[], synchronous?: boolean): Promise<Types.GenericResponse<Types.TxReceipt>>`
+Inserts 1 to 10 records in one transaction, for 1 TRUF. The records can belong to different streams.
+
+An empty array, or more than 10 records, throws an error and sends nothing. Use `insertAll`, described below, for more than 10.
 
 #### Parameters
-- `records: Array<InsertRecordOptions>` - Array of record insertion options
+- `records: InsertRecordInput[]` - 1 to 10 records, each with the same fields as for `insertRecord`
+- `synchronous?: boolean` - When true, waits until the transaction is in a block. Default `false`.
 
 #### Example
 ```typescript
@@ -605,6 +610,41 @@ const batchResult = await primitiveAction.insertRecords([
 	},
 ]);
 ```
+
+### `streamAction.insertAll(records: InsertRecordInput[], synchronous?: boolean): Promise<Types.GenericResponse<Types.TxReceipt>[]>`
+Inserts any number of records, in order, with one transaction per 10 records.
+
+The fee is 1 TRUF per started group of 10: 10 records cost 1 TRUF, 11 cost 2 TRUF, and 25 cost 3 TRUF.
+
+#### Parameters
+- `records: InsertRecordInput[]` - The records to insert. An empty array sends nothing and returns `[]`.
+- `synchronous?: boolean` - Default `false`: returns once the node has accepted every transaction. Call `client.waitForTx` with each receipt to learn whether it succeeded. When true, waits until each transaction is in a block before sending the next, and stops at the first one that fails.
+
+#### Returns
+One receipt per transaction, in the order of the records: the first receipt is for records 1 to 10, the second for records 11 to 20.
+
+#### Example
+```typescript
+import { BulkInsertError, MAX_RECORDS_PER_TX } from "@trufnetwork/sdk-js";
+
+try {
+	await primitiveAction.insertAll(records, true);
+} catch (error) {
+	if (!(error instanceof BulkInsertError)) throw error;
+
+	// The groups before the failed one are stored, so do not send them again.
+	// Still to send, starting with the group that failed:
+	const rest = records.slice(error.failedChunkIndex * MAX_RECORDS_PER_TX);
+}
+```
+
+#### When a transaction fails
+- `insertAll` throws a `BulkInsertError` when a transaction cannot be sent, or, with `synchronous`, when it fails in its block. `receipts` has the transactions sent before it, `failedChunkIndex` is the position of the failed group counted from 0, and `cause` is the original error. Later groups are not sent. If the account nonce cannot be read before the first transaction, the original error is thrown and nothing was sent.
+- Without `synchronous`, a transaction can be accepted and then fail in its block, for example because a stream does not exist. `client.waitForTx` throws for that receipt. None of its records are inserted and it costs no fee, but the other groups are not affected. Send only that group again: the receipt at index `i` is for `records.slice(i * MAX_RECORDS_PER_TX, (i + 1) * MAX_RECORDS_PER_TX)`.
+- If `client.waitForTx` throws `Transaction failed: Timeout`, the transaction may still be waiting for a block. Wait for it again before you send its records again.
+- If `cause` is a timeout or a lost connection, the failed group may still have reached the network. Check with `getRecord` before you send it again: the node does not refuse duplicates, so a second send stores the records twice and costs another 1 TRUF.
+
+Call `client.waitForTx` with the last receipt before you send another transaction from the same wallet. Until that transaction is in a block, the node can refuse the next one with `invalid nonce`.
 
 ## Stream Querying
 
