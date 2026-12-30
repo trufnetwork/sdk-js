@@ -129,8 +129,6 @@ export interface ListAttestationsInput {
    * Allowed values:
    * - "created_height asc"
    * - "created_height desc"
-   * - "signed_height asc"
-   * - "signed_height desc"
    *
    * Case-insensitive
    */
@@ -239,8 +237,6 @@ export function validateAttestationRequest(input: RequestAttestationInput): void
 const VALID_ORDER_BY_VALUES = [
   'created_height asc',
   'created_height desc',
-  'signed_height asc',
-  'signed_height desc',
 ];
 
 /**
@@ -287,7 +283,7 @@ export function validateListAttestationsInput(input: ListAttestationsInput): voi
   if (input.orderBy !== undefined) {
     if (!isValidOrderBy(input.orderBy)) {
       throw new Error(
-        `Invalid orderBy value. Must be one of: ${VALID_ORDER_BY_VALUES.slice(0, 4).join(', ')}`
+        `Invalid orderBy value. Must be one of: ${VALID_ORDER_BY_VALUES.join(', ')}`
       );
     }
   }
@@ -433,22 +429,16 @@ if (import.meta.vitest) {
     it('should accept valid lowercase orderBy', () => {
       expect(isValidOrderBy('created_height asc')).toBe(true);
       expect(isValidOrderBy('created_height desc')).toBe(true);
-      expect(isValidOrderBy('signed_height asc')).toBe(true);
-      expect(isValidOrderBy('signed_height desc')).toBe(true);
     });
 
     it('should accept valid uppercase orderBy', () => {
       expect(isValidOrderBy('created_height ASC')).toBe(true);
       expect(isValidOrderBy('created_height DESC')).toBe(true);
-      expect(isValidOrderBy('signed_height ASC')).toBe(true);
-      expect(isValidOrderBy('signed_height DESC')).toBe(true);
     });
 
     it('should accept mixed case and trim whitespace', () => {
       expect(isValidOrderBy('  created_height ASC  ')).toBe(true);
       expect(isValidOrderBy('Created_Height Desc')).toBe(true);
-      expect(isValidOrderBy('SIGNED_HEIGHT asc')).toBe(true);
-      expect(isValidOrderBy(' signed_height DESC ')).toBe(true);
     });
 
     it('should reject invalid orderBy', () => {
@@ -456,6 +446,12 @@ if (import.meta.vitest) {
       expect(isValidOrderBy('created_height')).toBe(false);
       expect(isValidOrderBy('created_height ascending')).toBe(false);
       expect(isValidOrderBy('')).toBe(false);
+    });
+
+    it('should reject signed_height, which the node does not sort by', () => {
+      expect(isValidOrderBy('signed_height asc')).toBe(false);
+      expect(isValidOrderBy('signed_height desc')).toBe(false);
+      expect(isValidOrderBy(' SIGNED_HEIGHT DESC ')).toBe(false);
     });
   });
 
@@ -540,6 +536,16 @@ if (import.meta.vitest) {
           orderBy: 'invalid',
         })
       ).toThrow('Invalid orderBy value');
+    });
+
+    it('should name the accepted orders when it rejects one', () => {
+      expect(() =>
+        validateListAttestationsInput({
+          orderBy: 'signed_height desc',
+        })
+      ).toThrow(
+        /^Invalid orderBy value\. Must be one of: created_height asc, created_height desc$/
+      );
     });
   });
 }
